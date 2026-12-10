@@ -1,0 +1,894 @@
+```html
+<!DOCTYPE html>
+<html lang="id" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlungTask — Jadwal & Deadline</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;700&display=swap" rel="stylesheet">
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        matte: {
+                            950: '#0D0D0F',
+                            900: '#121214',
+                            800: '#18181B',
+                            700: '#27272A',
+                        },
+                        pinksharp: {
+                            DEFAULT: '#FF2A85',
+                            light: '#FF5CA8',
+                            dark: '#D91A6C',
+                            glow: 'rgba(255, 42, 133, 0.25)'
+                        },
+                        offwhite: '#F4F4F5'
+                    },
+                    boxShadow: {
+                        'brutal': '4px 4px 0px 0px #FF2A85',
+                        'brutal-sm': '2px 2px 0px 0px #FF2A85',
+                        'brutal-dark': '4px 4px 0px 0px #27272A',
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Kustomisasi Scrollbar & Input Date/Time agar sesuai tema Hitam-Pink */
+        body {
+            background-color: #121214;
+            color: #F4F4F5;
+            overflow-x: hidden;
+        }
+
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #121214;
+            border-left: 1px solid #27272A;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #27272A;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #FF2A85;
+        }
+
+        /* Paksa kalender & jam browser menggunakan skema gelap */
+        input[type="date"],
+        input[type="time"] {
+            color-scheme: dark;
+        }
+        input[type="date"]::-webkit-calendar-picker-indicator,
+        input[type="time"]::-webkit-calendar-picker-indicator {
+            filter: invert(36%) sepia(93%) saturate(3488%) hue-rotate(317deg) brightness(101%) contrast(102%);
+            cursor: pointer;
+        }
+
+        /* Custom Checkbox Brutalist */
+        .custom-checkbox {
+            appearance: none;
+            -webkit-appearance: none;
+            width: 22px;
+            height: 22px;
+            border: 2px solid #FF2A85;
+            border-radius: 4px;
+            background-color: #121214;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.15s ease;
+            flex-shrink: 0;
+        }
+        .custom-checkbox:checked {
+            background-color: #FF2A85;
+        }
+        .custom-checkbox:checked::after {
+            content: '✓';
+            color: #121214;
+            font-weight: 800;
+            font-size: 14px;
+            line-height: 1;
+        }
+
+        /* Efek tombol brutalist aktif */
+        .btn-brutal {
+            transition: transform 0.1s ease, box-shadow 0.1s ease, background-color 0.15s ease;
+        }
+        .btn-brutal:active {
+            transform: translate(2px, 2px);
+            box-shadow: 2px 2px 0px 0px #FF2A85;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-pinksharp selection:text-matte-900">
+
+    <!-- Notifikasi Toast Melayang -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Modal Konfirmasi Reset (Pengganti confirm() bawaan) -->
+    <div id="reset-modal" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-xs hidden items-center justify-center p-4">
+        <div class="bg-matte-800 border-2 border-pinksharp rounded-xl p-6 max-w-md w-full shadow-brutal">
+            <div class="flex items-center gap-3 mb-3">
+                <span class="bg-pinksharp text-matte-900 font-mono font-bold px-2 py-0.5 rounded text-xs">PERINGATAN</span>
+                <h3 class="text-lg font-bold text-offwhite">Hapus Semua Tugas?</h3>
+            </div>
+            <p class="text-sm text-zinc-400 mb-6 leading-relaxed">
+                Semua daftar tugas dan jadwal yang tersimpan di browser ini akan dihapus permanen. Tindakan ini tidak bisa dibatalkan.
+            </p>
+            <div class="flex justify-end gap-3">
+                <button onclick="closeResetModal()" class="px-4 py-2 rounded-lg border border-matte-700 text-offwhite hover:bg-matte-700 text-sm font-medium transition">
+                    Batal
+                </button>
+                <button onclick="confirmResetAll()" class="px-4 py-2 rounded-lg bg-pinksharp text-matte-900 hover:bg-pinksharp-light text-sm font-bold transition">
+                    Ya, Hapus Semua
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Header / Navbar -->
+    <header class="border-b-2 border-matte-700 bg-matte-900/95 sticky top-0 z-30 backdrop-blur-md">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-pinksharp flex items-center justify-center text-matte-900 font-mono font-extrabold text-lg shadow-brutal-dark">
+                    //
+                </div>
+                <div>
+                    <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight text-offwhite flex items-center gap-2">
+                        Alung<span class="text-pinksharp">Task</span>
+                    </h1>
+                    <p class="text-xs font-mono text-zinc-400">SCHEDULE & TEXT GENERATOR</p>
+                </div>
+            </div>
+
+            <!-- Live Clock & Stats -->
+            <div class="flex items-center gap-3 sm:gap-5">
+                <div class="hidden sm:flex flex-col items-end">
+                    <span id="live-date" class="text-xs font-mono text-zinc-400 uppercase">Memuat tanggal...</span>
+                    <span id="live-clock" class="text-sm font-mono font-bold text-pinksharp">00:00:00 WIB</span>
+                </div>
+                <div class="h-8 w-[1px] bg-matte-700 hidden sm:block"></div>
+                <div class="bg-matte-800 border border-matte-700 px-3 py-1.5 rounded-lg flex items-center gap-2">
+                    <span class="w-2 h-2 rounded-full bg-pinksharp animate-pulse"></span>
+                    <span class="text-xs font-mono text-zinc-300">Sisa: <strong id="stat-pending" class="text-pinksharp">0</strong></span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content Grid -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+            
+            <!-- KOLOM KIRI (7 Kolom di Desktop): Form Input & Daftar Tugas -->
+            <div class="lg:col-span-7 flex flex-col gap-6">
+                
+                <!-- Card Form Input Tugas -->
+                <section class="bg-matte-800 border-2 border-matte-700 rounded-xl p-5 sm:p-6 shadow-brutal-dark">
+                    <div class="flex items-center justify-between mb-4">
+                        <h2 id="form-title" class="text-base sm:text-lg font-bold text-offwhite flex items-center gap-2">
+                            <span class="text-pinksharp font-mono">+</span> Tambah Tugas Baru
+                        </h2>
+                        <button id="cancel-edit-btn" onclick="resetForm()" class="hidden text-xs font-mono text-pinksharp hover:underline">
+                            [Batal Edit]
+                        </button>
+                    </div>
+
+                    <form id="task-form" class="space-y-4">
+                        <input type="hidden" id="edit-task-id" value="">
+                        
+                        <!-- Nama Tugas -->
+                        <div>
+                            <label for="task-title" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                Nama Tugas / Proyek <span class="text-pinksharp">*</span>
+                            </label>
+                            <input type="text" id="task-title" required placeholder="Contoh: Revisi Bab 3 Skripsi / Desain Landing Page"
+                                class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2.5 text-sm text-offwhite placeholder-zinc-600 outline-none transition">
+                        </div>
+
+                        <!-- Grid 2 Kolom: Kategori & Prioritas -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="task-category" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                    Kategori / Tag
+                                </label>
+                                <input type="text" id="task-category" list="category-suggestions" placeholder="Kuliah, Kerja, Pribadi..."
+                                    class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2.5 text-sm text-offwhite placeholder-zinc-600 outline-none transition">
+                                <datalist id="category-suggestions">
+                                    <option value="Kuliah">
+                                    <option value="Freelance">
+                                    <option value="Kantor">
+                                    <option value="Pribadi">
+                                    <option value="Urgent">
+                                </datalist>
+                            </div>
+
+                            <div>
+                                <label for="task-priority" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                    Tingkat Prioritas
+                                </label>
+                                <select id="task-priority"
+                                    class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2.5 text-sm text-offwhite outline-none transition cursor-pointer">
+                                    <option value="high">🔥 Tinggi (Mendesak)</option>
+                                    <option value="medium" selected>⚡ Sedang (Normal)</option>
+                                    <option value="low">💤 Rendah (Santai)</option>
+                                </select>
+                            </div>
+                        </div>
+
+                        <!-- Grid 2 Kolom: Tanggal & Jam Deadline -->
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label for="task-date" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                    Tanggal Deadline <span class="text-pinksharp">*</span>
+                                </label>
+                                <input type="date" id="task-date" required
+                                    class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2.5 text-sm font-mono text-offwhite outline-none transition">
+                            </div>
+
+                            <div>
+                                <label for="task-time" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                    Jam Deadline
+                                </label>
+                                <input type="time" id="task-time" value="23:59"
+                                    class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2.5 text-sm font-mono text-offwhite outline-none transition">
+                            </div>
+                        </div>
+
+                        <!-- Catatan Singkat -->
+                        <div>
+                            <label for="task-notes" class="block text-xs font-mono uppercase tracking-wider text-zinc-400 mb-1.5">
+                                Catatan Singkat (Opsional)
+                            </label>
+                            <input type="text" id="task-notes" placeholder="Link pengumpulan, format PDF, atau detail tambahan..."
+                                class="w-full bg-matte-900 border-2 border-matte-700 focus:border-pinksharp rounded-lg px-3.5 py-2 text-sm text-offwhite placeholder-zinc-600 outline-none transition">
+                        </div>
+
+                        <!-- Submit Button -->
+                        <div class="pt-2">
+                            <button type="submit" id="submit-btn"
+                                class="w-full btn-brutal bg-pinksharp hover:bg-pinksharp-light text-matte-900 font-extrabold text-sm uppercase tracking-wider py-3 px-5 rounded-lg border-2 border-pinksharp shadow-brutal-dark flex items-center justify-center gap-2 cursor-pointer">
+                                <span id="submit-btn-text">+ Simpan Jadwal Tugas</span>
+                            </button>
+                        </div>
+                    </form>
+                </section>
+
+                <!-- Bagian Daftar Tugas -->
+                <section class="flex flex-col gap-4">
+                    <!-- Kontrol Filter & Urutan -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 bg-matte-800 border border-matte-700 p-3 rounded-xl">
+                        <!-- Filter Tabs -->
+                        <div class="flex items-center gap-1.5 bg-matte-900 p-1 rounded-lg border border-matte-700">
+                            <button onclick="setFilter('all')" id="filter-all" class="filter-btn px-3 py-1.5 rounded-md text-xs font-bold transition bg-pinksharp text-matte-900">
+                                Semua
+                            </button>
+                            <button onclick="setFilter('pending')" id="filter-pending" class="filter-btn px-3 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-offwhite transition">
+                                Belum
+                            </button>
+                            <button onclick="setFilter('completed')" id="filter-completed" class="filter-btn px-3 py-1.5 rounded-md text-xs font-medium text-zinc-400 hover:text-offwhite transition">
+                                Selesai
+                            </button>
+                        </div>
+
+                        <!-- Sort Dropdown -->
+                        <div class="flex items-center gap-2">
+                            <label for="sort-select" class="text-xs font-mono text-zinc-400 hidden sm:inline">Urut:</label>
+                            <select id="sort-select" onchange="renderTasks()" class="bg-matte-900 border border-matte-700 text-offwhite text-xs font-mono rounded-lg px-2.5 py-1.5 outline-none focus:border-pinksharp cursor-pointer">
+                                <option value="deadline">Deadline Terdekat</option>
+                                <option value="priority">Prioritas Tertinggi</option>
+                                <option value="newest">Baru Ditambahkan</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Container List Tugas -->
+                    <div id="task-list" class="space-y-3">
+                        <!-- Item tugas akan dirender via JS -->
+                    </div>
+                </section>
+            </div>
+
+            <!-- KOLOM KANAN (5 Kolom di Desktop): Live Generator Output Teks -->
+            <div class="lg:col-span-5 lg:sticky lg:top-24 flex flex-col gap-4">
+                <section class="bg-matte-800 border-2 border-pinksharp rounded-xl p-5 sm:p-6 shadow-brutal">
+                    <div class="flex items-center justify-between gap-2 mb-4 pb-3 border-b border-matte-700">
+                        <div>
+                            <h2 class="text-base sm:text-lg font-bold text-offwhite flex items-center gap-2">
+                                <span class="w-2.5 h-2.5 rounded-xs bg-pinksharp inline-block"></span>
+                                Generator Output Teks
+                            </h2>
+                            <p class="text-xs text-zinc-400 mt-0.5">Otomatis ter-update & siap kirim ke WA/Catatan</p>
+                        </div>
+                    </div>
+
+                    <!-- Opsi Format Teks -->
+                    <div class="space-y-3 mb-4">
+                        <div class="grid grid-cols-3 gap-2">
+                            <button onclick="setTextFormat('whatsapp')" id="fmt-whatsapp" class="fmt-btn py-2 px-2 rounded-lg text-xs font-mono font-bold border-2 border-pinksharp bg-pinksharp/15 text-pinksharp transition">
+                                WhatsApp
+                            </button>
+                            <button onclick="setTextFormat('formal')" id="fmt-formal" class="fmt-btn py-2 px-2 rounded-lg text-xs font-mono font-medium border-2 border-matte-700 bg-matte-900 text-zinc-400 hover:text-offwhite transition">
+                                Rapi / Formal
+                            </button>
+                            <button onclick="setTextFormat('markdown')" id="fmt-markdown" class="fmt-btn py-2 px-2 rounded-lg text-xs font-mono font-medium border-2 border-matte-700 bg-matte-900 text-zinc-400 hover:text-offwhite transition">
+                                Markdown
+                            </button>
+                        </div>
+
+                        <!-- Toggle Sertakan Tugas Selesai -->
+                        <label class="flex items-center justify-between bg-matte-900 border border-matte-700 px-3.5 py-2.5 rounded-lg cursor-pointer hover:border-zinc-600 transition">
+                            <span class="text-xs text-zinc-300 font-medium">Sertakan tugas yang sudah selesai</span>
+                            <input type="checkbox" id="include-completed-toggle" onchange="updateTextOutput()" class="custom-checkbox">
+                        </label>
+                    </div>
+
+                    <!-- Area Preview Teks -->
+                    <div class="relative mb-4">
+                        <textarea id="output-textarea" readonly rows="12"
+                            class="w-full bg-matte-950 border-2 border-matte-700 focus:border-pinksharp rounded-lg p-3.5 font-mono text-xs sm:text-sm text-offwhite leading-relaxed resize-y outline-none selection:bg-pinksharp selection:text-matte-900"
+                            placeholder="Belum ada tugas untuk ditampilkan..."></textarea>
+                        <span id="char-count" class="absolute bottom-3 right-3 text-[10px] font-mono text-zinc-500 bg-matte-900/90 px-2 py-0.5 rounded border border-matte-700">
+                            0 karakter
+                        </span>
+                    </div>
+
+                    <!-- Tombol Aksi (Salin & Reset) -->
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <button onclick="copyOutputText()" id="copy-btn"
+                            class="flex-1 btn-brutal bg-pinksharp hover:bg-pinksharp-light text-matte-900 font-extrabold text-sm py-3 px-4 rounded-lg border-2 border-pinksharp flex items-center justify-center gap-2 cursor-pointer">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                            </svg>
+                            <span>Salin Teks</span>
+                        </button>
+
+                        <button onclick="openResetModal()"
+                            class="px-4 py-3 rounded-lg border-2 border-matte-700 bg-matte-900 hover:border-pinksharp hover:text-pinksharp text-zinc-400 text-xs font-mono font-bold transition flex items-center justify-center gap-1.5 cursor-pointer"
+                            title="Hapus semua data tugas">
+                            <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                            </svg>
+                            <span>Reset Semua</span>
+                        </button>
+                    </div>
+                </section>
+            </div>
+
+        </div>
+    </main>
+
+    <!-- Footer Minimalis -->
+    <footer class="border-t border-matte-700 py-5 mt-12 bg-matte-900">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs font-mono text-zinc-500">
+            <span>AlungTask — Data tersimpan otomatis di browser lokal.</span>
+            <span>NO DISTRACTION • PURE FOCUS</span>
+        </div>
+    </footer>
+
+    <!-- JavaScript Logic -->
+    <script>
+        // ==========================================
+        // STATE & KONSTANTA APLIKASI
+        // ==========================================
+        const STORAGE_KEY = 'taskpink_schedules_v1';
+        let tasks = [];
+        let currentFilter = 'all'; // 'all' | 'pending' | 'completed'
+        let currentFormat = 'whatsapp'; // 'whatsapp' | 'formal' | 'markdown'
+
+        const PRIORITY_WEIGHT = {
+            high: 3,
+            medium: 2,
+            low: 1
+        };
+
+        const PRIORITY_LABELS = {
+            high: { text: 'TINGGI', badgeClass: 'bg-pinksharp text-matte-900 font-extrabold', icon: '🔥' },
+            medium: { text: 'SEDANG', badgeClass: 'bg-matte-700 text-pinksharp-light border border-pinksharp/40 font-bold', icon: '⚡' },
+            low: { text: 'RENDAH', badgeClass: 'bg-matte-900 text-zinc-400 border border-matte-700 font-medium', icon: '💤' }
+        };
+
+        // ==========================================
+        // INISIALISASI APLIKASI
+        // ==========================================
+        document.addEventListener('DOMContentLoaded', () => {
+            initDefaultDate();
+            loadTasks();
+            updateClock();
+            setInterval(updateClock, 1000);
+            // Update countdown relatif setiap 1 menit
+            setInterval(() => {
+                renderTasks();
+                updateTextOutput();
+            }, 60000);
+        });
+
+        // Set tanggal default input ke hari ini
+        function initDefaultDate() {
+            const dateInput = document.getElementById('task-date');
+            const today = new Date();
+            const yyyy = today.getFullYear();
+            const mm = String(today.getMonth() + 1).padStart(2, '0');
+            const dd = String(today.getDate()).padStart(2, '0');
+            dateInput.value = `${yyyy}-${mm}-${dd}`;
+        }
+
+        // Jam & Tanggal Real-Time di Header
+        function updateClock() {
+            const now = new Date();
+            const days = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            
+            const dayName = days[now.getDay()];
+            const dateStr = `${dayName}, ${now.getDate()} ${months[now.getMonth()]} ${now.getFullYear()}`;
+            
+            const hh = String(now.getHours()).padStart(2, '0');
+            const min = String(now.getMinutes()).padStart(2, '0');
+            const ss = String(now.getSeconds()).padStart(2, '0');
+
+            document.getElementById('live-date').textContent = dateStr;
+            document.getElementById('live-clock').textContent = `${hh}:${min}:${ss} WIB`;
+        }
+
+        // ==========================================
+        // MANAJEMEN PENYIMPANAN (LOCALSTORAGE)
+        // ==========================================
+        function loadTasks() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEY);
+                if (raw) {
+                    tasks = JSON.parse(raw);
+                } else {
+                    // Contoh tugas awal jika baru pertama kali buka
+                    const tomorrow = new Date();
+                    tomorrow.setDate(tomorrow.getDate() + 1);
+                    const yyyy = tomorrow.getFullYear();
+                    const mm = String(tomorrow.getMonth() + 1).padStart(2, '0');
+                    const dd = String(tomorrow.getDate()).padStart(2, '0');
+
+                    tasks = [
+                        {
+                            id: 'sample-1',
+                            title: 'Kumpulkan Laporan Proyek Akhir',
+                            category: 'Kuliah',
+                            priority: 'high',
+                            date: `${yyyy}-${mm}-${dd}`,
+                            time: '23:59',
+                            notes: 'Upload format PDF ke portal akademik',
+                            completed: false,
+                            createdAt: Date.now()
+                        }
+                    ];
+                    saveTasks();
+                }
+            } catch (e) {
+                console.error('Gagal memuat data:', e);
+                tasks = [];
+            }
+            renderAll();
+        }
+
+        function saveTasks() {
+            try {
+                localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+            } catch (e) {
+                showToast('Gagal menyimpan ke penyimpanan lokal.', 'error');
+            }
+        }
+
+        function renderAll() {
+            updateStats();
+            renderTasks();
+            updateTextOutput();
+        }
+
+        function updateStats() {
+            const pendingCount = tasks.filter(t => !t.completed).length;
+            document.getElementById('stat-pending').textContent = pendingCount;
+        }
+
+        // ==========================================
+        // LOGIKA FORM (TAMBAH & EDIT TUGAS)
+        // ==========================================
+        document.getElementById('task-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+
+            const editId = document.getElementById('edit-task-id').value;
+            const title = document.getElementById('task-title').value.trim();
+            const category = document.getElementById('task-category').value.trim();
+            const priority = document.getElementById('task-priority').value;
+            const date = document.getElementById('task-date').value;
+            const time = document.getElementById('task-time').value || '23:59';
+            const notes = document.getElementById('task-notes').value.trim();
+
+            if (!title || !date) {
+                showToast('Nama tugas dan tanggal deadline wajib diisi!', 'error');
+                return;
+            }
+
+            if (editId) {
+                // Mode Edit
+                const index = tasks.findIndex(t => t.id === editId);
+                if (index !== -1) {
+                    tasks[index] = {
+                        ...tasks[index],
+                        title,
+                        category,
+                        priority,
+                        date,
+                        time,
+                        notes
+                    };
+                    showToast('Jadwal tugas berhasil diperbarui!');
+                }
+            } else {
+                // Mode Tambah Baru
+                const newTask = {
+                    id: 'task-' + Date.now() + '-' + Math.random().toString(36).substr(2, 5),
+                    title,
+                    category,
+                    priority,
+                    date,
+                    time,
+                    notes,
+                    completed: false,
+                    createdAt: Date.now()
+                };
+                tasks.push(newTask);
+                showToast('Tugas baru ditambahkan!');
+            }
+
+            saveTasks();
+            resetForm();
+            renderAll();
+        });
+
+        function editTask(id) {
+            const task = tasks.find(t => t.id === id);
+            if (!task) return;
+
+            document.getElementById('edit-task-id').value = task.id;
+            document.getElementById('task-title').value = task.title;
+            document.getElementById('task-category').value = task.category || '';
+            document.getElementById('task-priority').value = task.priority;
+            document.getElementById('task-date').value = task.date;
+            document.getElementById('task-time').value = task.time;
+            document.getElementById('task-notes').value = task.notes || '';
+
+            document.getElementById('form-title').innerHTML = `<span class="text-pinksharp font-mono">✎</span> Edit Jadwal Tugas`;
+            document.getElementById('submit-btn-text').textContent = 'Simpan Perubahan';
+            document.getElementById('cancel-edit-btn').classList.remove('hidden');
+
+            // Scroll halus ke form di layar mobile
+            document.getElementById('task-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
+            document.getElementById('task-title').focus();
+        }
+
+        function resetForm() {
+            document.getElementById('task-form').reset();
+            document.getElementById('edit-task-id').value = '';
+            initDefaultDate();
+            document.getElementById('task-time').value = '23:59';
+            document.getElementById('task-priority').value = 'medium';
+
+            document.getElementById('form-title').innerHTML = `<span class="text-pinksharp font-mono">+</span> Tambah Tugas Baru`;
+            document.getElementById('submit-btn-text').textContent = '+ Simpan Jadwal Tugas';
+            document.getElementById('cancel-edit-btn').classList.add('hidden');
+        }
+
+        function toggleComplete(id) {
+            const task = tasks.find(t => t.id === id);
+            if (task) {
+                task.completed = !task.completed;
+                saveTasks();
+                renderAll();
+            }
+        }
+
+        function deleteTask(id) {
+            tasks = tasks.filter(t => t.id !== id);
+            if (document.getElementById('edit-task-id').value === id) {
+                resetForm();
+            }
+            saveTasks();
+            renderAll();
+            showToast('Tugas dihapus.');
+        }
+
+        // ==========================================
+        // KALKULASI WAKTU & STATUS DEADLINE
+        // ==========================================
+        function getDeadlineTimestamp(task) {
+            return new Date(`${task.date}T${task.time}:00`).getTime();
+        }
+
+        function getCountdownInfo(task) {
+            if (task.completed) {
+                return {
+                    label: 'SELESAI',
+                    badgeClass: 'bg-matte-900 text-zinc-500 border border-matte-700',
+                    isOverdue: false
+                };
+            }
+
+            const now = new Date();
+            const deadline = new Date(`${task.date}T${task.time}:00`);
+            const diffMs = deadline - now;
+
+            // Cek perbandingan tanggal kalender (tanpa jam)
+            const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            const deadlineStart = new Date(deadline.getFullYear(), deadline.getMonth(), deadline.getDate());
+            const diffDays = Math.round((deadlineStart - todayStart) / (1000 * 60 * 60 * 24));
+
+            if (diffMs < 0) {
+                return {
+                    label: 'TERLAMBAT',
+                    badgeClass: 'bg-pinksharp text-matte-900 font-extrabold animate-pulse',
+                    isOverdue: true
+                };
+            }
+
+            if (diffDays === 0) {
+                const diffHours = Math.floor(diffMs / (1000 * 60 * 60));
+                const diffMins = Math.floor((diffMs % (1000 * 60 * 60)) / (1000 * 60));
+                const timeStr = diffHours > 0 ? `${diffHours}j ${diffMins}m lagi` : `${diffMins}m lagi`;
+                return {
+                    label: `HARI INI (${timeStr})`,
+                    badgeClass: 'bg-pinksharp/20 text-pinksharp border border-pinksharp font-bold',
+                    isOverdue: false
+                };
+            }
+
+            if (diffDays === 1) {
+                return {
+                    label: 'BESOK (H-1)',
+                    badgeClass: 'bg-pinksharp/15 text-pinksharp-light border border-pinksharp/50 font-bold',
+                    isOverdue: false
+                };
+            }
+
+            return {
+                label: `H-${diffDays}`,
+                badgeClass: 'bg-matte-900 text-zinc-300 border border-matte-700 font-mono',
+                isOverdue: false
+            };
+        }
+
+        function formatIndoDate(dateStr) {
+            const months = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+            const days = ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'];
+            const d = new Date(`${dateStr}T00:00:00`);
+            return `${days[d.getDay()]}, ${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
+        }
+
+        // ==========================================
+        // FILTER, SORT & RENDER DAFTAR TUGAS
+        // ==========================================
+        function setFilter(filterType) {
+            currentFilter = filterType;
+            document.querySelectorAll('.filter-btn').forEach(btn => {
+                btn.classList.remove('bg-pinksharp', 'text-matte-900', 'font-bold');
+                btn.classList.add('text-zinc-400', 'font-medium');
+            });
+            const activeBtn = document.getElementById(`filter-${filterType}`);
+            activeBtn.classList.remove('text-zinc-400', 'font-medium');
+            activeBtn.classList.add('bg-pinksharp', 'text-matte-900', 'font-bold');
+            renderTasks();
+        }
+
+        function getSortedFilteredTasks(filterOverride = null, forceIncludeCompleted = null) {
+            const sortBy = document.getElementById('sort-select').value;
+            const activeFilter = filterOverride !== null ? filterOverride : currentFilter;
+
+            let filtered = tasks.filter(task => {
+                if (forceIncludeCompleted !== null) {
+                    return forceIncludeCompleted ? true : !task.completed;
+                }
+                if (activeFilter === 'pending') return !task.completed;
+                if (activeFilter === 'completed') return task.completed;
+                return true;
+            });
+
+            return filtered.sort((a, b) => {
+                // Tugas yang belum selesai selalu di atas jika filter 'all'
+                if (activeFilter === 'all' && a.completed !== b.completed) {
+                    return a.completed ? 1 : -1;
+                }
+
+                if (sortBy === 'priority') {
+                    const diffPrio = PRIORITY_WEIGHT[b.priority] - PRIORITY_WEIGHT[a.priority];
+                    if (diffPrio !== 0) return diffPrio;
+                    return getDeadlineTimestamp(a) - getDeadlineTimestamp(b);
+                } else if (sortBy === 'newest') {
+                    return b.createdAt - a.createdAt;
+                } else {
+                    // Default: deadline terdekat
+                    return getDeadlineTimestamp(a) - getDeadlineTimestamp(b);
+                }
+            });
+        }
+
+        function renderTasks() {
+            const container = document.getElementById('task-list');
+            const list = getSortedFilteredTasks();
+
+            if (list.length === 0) {
+                container.innerHTML = `
+                    <div class="bg-matte-800/50 border-2 border-dashed border-matte-700 rounded-xl p-8 text-center">
+                        <p class="font-mono text-sm text-zinc-400 mb-1">// DAFTAR KOSONG</p>
+                        <p class="text-xs text-zinc-500">Tidak ada tugas pada filter ini. Tambahkan tugas baru di atas.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            container.innerHTML = list.map(task => {
+                const countdown = getCountdownInfo(task);
+                const prio = PRIORITY_LABELS[task.priority];
+                const formattedDate = formatIndoDate(task.date);
+                const cardBorder = task.completed 
+                    ? 'border-matte-700/60 opacity-65' 
+                    : (countdown.isOverdue ? 'border-pinksharp' : 'border-matte-700 hover:border-pinksharp/70');
+
+                return `
+                    <div class="bg-matte-800 border-2 ${cardBorder} rounded-xl p-4 transition-all group">
+                        <div class="flex items-start gap-3.5">
+                            <!-- Checkbox -->
+                            <div class="pt-0.5">
+                                <input type="checkbox" ${task.completed ? 'checked' : ''} 
+                                    onchange="toggleComplete('${task.id}')"
+                                    class="custom-checkbox" title="Tandai selesai">
+                            </div>
+
+                            <!-- Konten Utama -->
+                            <div class="flex-1 min-w-0">
+                                <!-- Baris Badge: Countdown, Kategori, Prioritas -->
+                                <div class="flex flex-wrap items-center gap-1.5 mb-2">
+                                    <span class="text-[11px] font-mono px-2 py-0.5 rounded ${countdown.badgeClass}">
+                                        ${countdown.label}
+                                    </span>
+                                    <span class="text-[11px] font-mono px-2 py-0.5 rounded ${prio.badgeClass}">
+                                        ${prio.text}
+                                    </span>
+                                    ${task.category ? `
+                                        <span class="text-[11px] font-mono px-2 py-0.5 rounded bg-matte-900 text-pinksharp border border-matte-700">
+                                            #${escapeHTML(task.category)}
+                                        </span>
+                                    ` : ''}
+                                </div>
+
+                                <!-- Judul Tugas -->
+                                <h3 class="text-sm sm:text-base font-bold text-offwhite break-words ${task.completed ? 'line-through text-zinc-500' : ''}">
+                                    ${escapeHTML(task.title)}
+                                </h3>
+
+                                <!-- Waktu Deadline -->
+                                <div class="flex items-center gap-2 mt-1.5 text-xs font-mono text-zinc-400">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-3.5 w-3.5 text-pinksharp shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                    </svg>
+                                    <span>${formattedDate} • <strong class="text-offwhite">${task.time}</strong></span>
+                                </div>
+
+                                <!-- Catatan Opsional -->
+                                ${task.notes ? `
+                                    <p class="mt-2 text-xs text-zinc-400 bg-matte-900/80 border-l-2 border-pinksharp px-2.5 py-1.5 rounded-r">
+                                        ${escapeHTML(task.notes)}
+                                    </p>
+                                ` : ''}
+                            </div>
+
+                            <!-- Tombol Edit & Hapus -->
+                            <div class="flex flex-col sm:flex-row items-center gap-1 shrink-0">
+                                <button onclick="editTask('${task.id}')" title="Edit Tugas"
+                                    class="p-2 rounded-lg text-zinc-400 hover:text-pinksharp hover:bg-matte-900 transition cursor-pointer">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                                    </svg>
+                                </button>
+                                <button onclick="deleteTask('${task.id}')" title="Hapus Tugas"
+                                    class="p-2 rounded-lg text-zinc-400 hover:text-pinksharp hover:bg-matte-900 transition cursor-pointer">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        // ==========================================
+        // GENERATOR OUTPUT TEKS
+        // ==========================================
+        function setTextFormat(fmt) {
+            currentFormat = fmt;
+            document.querySelectorAll('.fmt-btn').forEach(btn => {
+                btn.classList.remove('border-pinksharp', 'bg-pinksharp/15', 'text-pinksharp', 'font-bold');
+                btn.classList.add('border-matte-700', 'bg-matte-900', 'text-zinc-400', 'font-medium');
+            });
+            const active = document.getElementById(`fmt-${fmt}`);
+            active.classList.remove('border-matte-700', 'bg-matte-900', 'text-zinc-400', 'font-medium');
+            active.classList.add('border-pinksharp', 'bg-pinksharp/15', 'text-pinksharp', 'font-bold');
+            updateTextOutput();
+        }
+
+        function updateTextOutput() {
+            const includeCompleted = document.getElementById('include-completed-toggle').checked;
+            const list = getSortedFilteredTasks('all', includeCompleted);
+            const textarea = document.getElementById('output-textarea');
+            const charCount = document.getElementById('char-count');
+
+            if (list.length === 0) {
+                textarea.value = '';
+                charCount.textContent = '0 karakter';
+                return;
+            }
+
+            const now = new Date();
+            const headerDate = formatIndoDate(`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')}`);
+            let result = '';
+
+            if (currentFormat === 'whatsapp') {
+                result += `*ALUNGTASK — DAFTAR TUGAS & DEADLINE*\n`;
+                result += `_Update: ${headerDate}_\n\n`;
+
+                list.forEach((t, idx) => {
+                    const statusIcon = t.completed ? '✅' : (t.priority === 'high' ? '🔥' : '📌');
+                    const titleText = t.completed ? `~${t.title}~` : `*${t.title}*`;
+                    const catTag = t.category ? ` [${t.category}]` : '';
+                    const cd = getCountdownInfo(t);
+
+                    result += `${idx + 1}. ${statusIcon} ${titleText}${catTag}\n`;
+                    result += `   ⏰ ${formatIndoDate(t.date)} (${t.time}) — _${cd.label}_\n`;
+                    if (t.notes) {
+                        result += `   📝 ${t.notes}\n`;
+                    }
+                    result += `\n`;
+                });
+                result = result.trim();
+
+            } else if (currentFormat === 'formal') {
+                result += `ALUNGTASK — JADWAL TUGAS & TENGGAT WAKTU\n`;
+                result += `Tanggal Cetak: ${headerDate}\n`;
+                result += `========================================\n\n`;
+
+                list.forEach((t, idx) => {
+                    const statusText = t.completed ? '[SELESAI]' : '[BELUM]';
+                    const prioText = PRIORITY_LABELS[t.priority].text;
+                    const catText = t.category ? ` | Kategori: ${t.category}` : '';
+
+                    result += `${idx + 1}. ${statusText} ${t.title}\n`;
+                    result += `   - Deadline : ${formatIndoDate(t.date)}, Pukul ${t.time} WIB\n`;
+                    result += `   - Prioritas: ${prioText}${catText}\n`;
+                    if (t.notes) {
+                        result += `   - Catatan  : ${t.notes}\n`;
+                    }
+                    result += `\n`;
+                });
+                result = result.trim();
+
+            } else if (currentFormat === 'markdown') {
+                result += `### 📋 AlungTask — Daftar Tugas & Deadline\n`;
+                result += `*Update: ${headerDate}*\n\n`;
+// ... existing code ... -->
+```
